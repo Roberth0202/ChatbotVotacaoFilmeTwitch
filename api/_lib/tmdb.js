@@ -1,11 +1,35 @@
 const TMDB_BASE_URL = 'https://api.themoviedb.org/3';
 const { connectToDatabase } = require('./mongodb');
 
-function getTmdbHeaders() {
-  return {
-    'Authorization': `Bearer ${process.env.TMDB_API_KEY}`,
-    'Content-Type': 'application/json'
-  };
+function getTmdbToken() {
+  return process.env.TMDB_TOKEN || process.env.TMDB_API_KEY || '';
+}
+
+function getTmdbHeaders(tokenOverride) {
+  const token = tokenOverride || getTmdbToken();
+  const headers = { 'Content-Type': 'application/json' };
+  if (token && token.includes('.')) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+  return headers;
+}
+
+function appendTmdbAuth(url, tokenOverride) {
+  const token = tokenOverride || getTmdbToken();
+  if (token && !token.includes('.')) {
+    const separator = url.includes('?') ? '&' : '?';
+    return `${url}${separator}api_key=${encodeURIComponent(token)}`;
+  }
+  return url;
+}
+
+function shuffleArray(items) {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
 }
 
 async function fetchCertification(movieId) {
@@ -207,4 +231,69 @@ async function searchMovies(query) {
   }
 }
 
-module.exports = { validateMovie, searchMovies, getTmdbHeaders, TMDB_BASE_URL };
+async function recommendMovies(count = 5) {
+  const token = process.env.TMDB_TOKEN || process.env.TMDB_API_KEY;
+  if (!token) {
+    return { movies: [], error: 'TMDB_TOKEN not configured' };
+  }
+
+  const baseParams = new URLSearchParams({
+    language: 'pt-BR',
+    include_adult: 'false',
+    include_video: 'false',
+    sort_by: 'popularity.desc',
+    'vote_average.gte': '7',
+    'vote_count.gte': '1000'
+  });
+
+  try {
+    const fetchPage = async (page) => {
+      const url = appendTmdbAuth(
+        `${TMDB_BASE_URL}/discover/movie?${baseParams.toString()}&page=${page}`,
+        token
+      );
+      const response = await fetch(url, { headers: getTmdbHeaders(token) });
+      if (!response.ok) {
+        throw new Error(`TMDB responded with status ${response.status}`);
+      }
+      return response.json();
+    };
+
+    const firstPageData = await fetchPage(1);
+    const totalPages = Math.min(firstPageData.total_pages || 1, 500);
+    const randomPage = Math.floor(Math.random() * totalPages) + 1;
+
+    let candidateResults = firstPageData.results || [];
+    if (randomPage > 1) {
+      const randomPageData = await fetchPage(randomPage);
+      if (Array.isArray(randomPageData.results) && randomPageData.results.length >= count) {
+        candidateResults = randomPageData.results;
+      }
+    }
+
+    const withPosters = candidateResults.filter(movie => movie.title && movie.poster_path);
+    const pool = withPosters.length >= count
+      ? withPosters
+      : candidateResults.filter(movie => movie.title);
+
+    const selected = shuffleArray(pool).slice(0, count).map(movie => ({
+      id: movie.id,
+      title: movie.title,
+      year: movie.release_date ? movie.release_date.split('-')[0] : null,
+      posterPath: movie.poster_path || null
+    }));
+
+    return { movies: selected };
+  } catch (error) {
+    console.error('[TMDB] Recommend request error:', error.message);
+    return { movies: [], error: 'Failed to fetch recommendations from TMDB' };
+  }
+}
+
+module.exports = {
+  validateMovie,
+  searchMovies,
+  recommendMovies,
+  getTmdbHeaders,
+  TMDB_BASE_URL
+};

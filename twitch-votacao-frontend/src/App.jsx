@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { Film, TrendingUp, Star, Clock, Search, Loader2, LayoutGrid, LayoutList } from 'lucide-react';
+import { Film, TrendingUp, Star, Clock, Search, Loader2, LayoutGrid, LayoutList, Sparkles } from 'lucide-react';
 import { useTwitchChat } from './hooks/useTwitchChat';
 import GuidedTour from './components/GuidedTour';
 import VersusScreen from './components/VersusScreen';
 import UpdatePopup from './components/UpdatePopup';
+import RecommendModal from './components/RecommendModal';
 
 const API_URL = process.env.REACT_APP_API_URL || '';
 const TMDB_IMAGE_URL = 'https://image.tmdb.org/t/p/w500';
@@ -145,6 +146,10 @@ export default function TwitchMovieVoting() {
   const [showUpdates, setShowUpdates] = useState(false);
   const [watchedView, setWatchedView] = useState('grid'); // 'grid' | 'detail'
   const [watchedSearch, setWatchedSearch] = useState('');
+  const [recommendedMovies, setRecommendedMovies] = useState([]);
+  const [isRecommending, setIsRecommending] = useState(false);
+  const [recommendError, setRecommendError] = useState(null);
+  const [isRecommendModalOpen, setIsRecommendModalOpen] = useState(false);
 
   // Bracket / Mata-Mata state
   const [bracketMode, setBracketMode] = useState('general');
@@ -583,6 +588,29 @@ export default function TwitchMovieVoting() {
     }
   }, [fetchRanking, showModal]);
 
+  const handleRecommendMovies = useCallback(async () => {
+    if (isRecommending) return;
+    setIsRecommending(true);
+    setRecommendError(null);
+
+    try {
+      const res = await fetch(`${API_URL}/api/movies/recommend`);
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok || !Array.isArray(data.movies) || data.movies.length === 0) {
+        throw new Error(data.error || 'Não foi possível sortear filmes agora.');
+      }
+
+      setRecommendedMovies(data.movies);
+      setIsRecommendModalOpen(true);
+    } catch (error) {
+      console.error('Erro ao recomendar filmes:', error);
+      setRecommendError('Não foi possível buscar recomendações no momento. Tente novamente em instantes.');
+    } finally {
+      setIsRecommending(false);
+    }
+  }, [isRecommending]);
+
   return (
     <div className="min-h-screen bg-[#0d0b1a] text-white font-sans overflow-x-hidden">
       <UpdatePopup forceOpen={showUpdates} onClose={() => setShowUpdates(false)} />
@@ -808,59 +836,94 @@ export default function TwitchMovieVoting() {
         )}
 
         {/* ── Filtro de Gênero ── */}
-        <div id="tour-filters" className="mb-4 flex items-center gap-2">
-          <select
-            value={selectedGenre || ''}
-            onChange={(e) => {
-              const val = e.target.value ? Number(e.target.value) : null;
-              setSelectedGenre(val);
-              setActiveFilterGenre(val);
-            }}
-            className="bg-violet-500/15 text-white text-[11px] sm:text-xs border border-violet-500/30 rounded-lg px-2.5 py-1.5 outline-none focus:border-violet-500/60 transition-colors cursor-pointer appearance-none max-w-[180px]"
-            style={{ backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%23a78bfa' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")`, backgroundRepeat: 'no-repeat', backgroundPosition: 'right 8px center', paddingRight: '24px' }}
-          >
-            <option value="">Filtrar por gênero</option>
-            {Object.entries(TMDB_GENRES)
-              .sort(([,a], [,b]) => a.localeCompare(b))
-              .map(([id, name]) => (
-                <option key={id} value={id}>{name}</option>
-              ))
-            }
-          </select>
-          {selectedGenre && (
-            <button
-              onClick={() => {
-                setSelectedGenre(null);
-                setActiveFilterGenre(null);
+        <div id="tour-filters" className="mb-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            <select
+              value={selectedGenre || ''}
+              onChange={(e) => {
+                const val = e.target.value ? Number(e.target.value) : null;
+                setSelectedGenre(val);
+                setActiveFilterGenre(val);
               }}
-              className="text-[10px] text-gray-500 hover:text-white transition-colors ml-1"
+              className="bg-violet-500/15 text-white text-[11px] sm:text-xs border border-violet-500/30 rounded-lg px-2.5 py-1.5 outline-none focus:border-violet-500/60 transition-colors cursor-pointer appearance-none max-w-[180px]"
+              style={{ backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%23a78bfa' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")`, backgroundRepeat: 'no-repeat', backgroundPosition: 'right 8px center', paddingRight: '24px' }}
             >
-              ✕ Limpar
+              <option value="">Filtrar por gênero</option>
+              {Object.entries(TMDB_GENRES)
+                .sort(([,a], [,b]) => a.localeCompare(b))
+                .map(([id, name]) => (
+                  <option key={id} value={id}>{name}</option>
+                ))
+              }
+            </select>
+            {selectedGenre && (
+              <button
+                onClick={() => {
+                  setSelectedGenre(null);
+                  setActiveFilterGenre(null);
+                }}
+                className="text-[10px] text-gray-500 hover:text-white transition-colors ml-1"
+              >
+                ✕ Limpar
+              </button>
+            )}
+
+            {/* Separador */}
+            <div className="w-px h-5 bg-white/10 mx-1 hidden sm:block" />
+
+            {/* Toggle: Esconder Assistidos */}
+            <button
+              onClick={() => setHideWatched(prev => !prev)}
+              className={`flex items-center gap-1.5 text-[11px] sm:text-xs px-2.5 py-1.5 rounded-lg border transition-all duration-200 cursor-pointer select-none ${
+                hideWatched
+                  ? 'bg-violet-500/20 border-violet-500/40 text-violet-300'
+                  : 'bg-white/5 border-white/10 text-gray-500 hover:text-gray-300 hover:border-white/20'
+              }`}
+            >
+              <div className={`w-7 h-4 rounded-full relative transition-colors duration-200 ${
+                hideWatched ? 'bg-violet-500/50' : 'bg-white/10'
+              }`}>
+                <div className={`absolute top-0.5 w-3 h-3 rounded-full transition-all duration-200 ${
+                  hideWatched ? 'left-3.5 bg-violet-300' : 'left-0.5 bg-gray-500'
+                }`} />
+              </div>
+              Esconder vistos
             </button>
-          )}
+          </div>
 
-          {/* Separador */}
-          <div className="w-px h-5 bg-white/10 mx-1 hidden sm:block" />
-
-          {/* Toggle: Esconder Assistidos */}
           <button
-            onClick={() => setHideWatched(prev => !prev)}
-            className={`flex items-center gap-1.5 text-[11px] sm:text-xs px-2.5 py-1.5 rounded-lg border transition-all duration-200 cursor-pointer select-none ${
-              hideWatched
-                ? 'bg-violet-500/20 border-violet-500/40 text-violet-300'
-                : 'bg-white/5 border-white/10 text-gray-500 hover:text-gray-300 hover:border-white/20'
-            }`}
+            type="button"
+            onClick={handleRecommendMovies}
+            disabled={isRecommending}
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 text-[11px] sm:text-xs font-medium px-3 py-1.5 rounded-lg border border-violet-500/35 bg-violet-500/15 text-violet-200 hover:bg-violet-500/25 hover:border-violet-400/50 transition-all duration-200 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
           >
-            <div className={`w-7 h-4 rounded-full relative transition-colors duration-200 ${
-              hideWatched ? 'bg-violet-500/50' : 'bg-white/10'
-            }`}>
-              <div className={`absolute top-0.5 w-3 h-3 rounded-full transition-all duration-200 ${
-                hideWatched ? 'left-3.5 bg-violet-300' : 'left-0.5 bg-gray-500'
-              }`} />
-            </div>
-            Esconder vistos
+            {isRecommending ? (
+              <>
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-violet-300" />
+                Buscando filmes...
+              </>
+            ) : (
+              <>
+                <Sparkles className="w-3.5 h-3.5 text-violet-300" />
+                Recomendar 5 filmes
+              </>
+            )}
           </button>
         </div>
+
+        {recommendError && !isRecommendModalOpen && (
+          <div className="mb-4 flex items-center justify-between gap-3 rounded-lg bg-red-500/10 border border-red-500/25 px-3.5 py-2.5 text-xs text-red-300">
+            <span>{recommendError}</span>
+            <button
+              type="button"
+              onClick={() => setRecommendError(null)}
+              className="text-red-300/70 hover:text-red-200 transition-colors shrink-0"
+              aria-label="Fechar aviso de erro"
+            >
+              ✕
+            </button>
+          </div>
+        )}
 
         {/* ── Ranking de Filmes ── */}
         {ranking.length === 0 ? (
@@ -1904,6 +1967,18 @@ export default function TwitchMovieVoting() {
         onCancel={() => {
           modalState.resolve?.(false);
           setModalState(prev => ({ ...prev, isOpen: false }));
+        }}
+      />
+      {/* ── Recommend Movies Modal ── */}
+      <RecommendModal
+        isOpen={isRecommendModalOpen}
+        movies={recommendedMovies}
+        isLoading={isRecommending}
+        error={recommendError}
+        onReroll={handleRecommendMovies}
+        onClose={() => {
+          setIsRecommendModalOpen(false);
+          setRecommendError(null);
         }}
       />
       {/* ── Guided Tour ── */}
