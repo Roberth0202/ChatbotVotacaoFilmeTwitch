@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { Film, Loader2, Shuffle, Sparkles, X } from 'lucide-react';
+import { getCertificationStyle } from '../utils/certification';
 
 const TMDB_IMAGE_URL = 'https://image.tmdb.org/t/p/w500';
 
@@ -76,37 +77,46 @@ export default function RecommendModal({
           )}
 
           <div className={`grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 transition-opacity duration-200 ${isLoading ? 'opacity-50' : 'opacity-100'}`}>
-            {movies.map((movie) => (
-              <div
-                key={movie.id}
-                className="bg-white/[0.03] border border-white/10 hover:border-violet-500/30 rounded-xl overflow-hidden flex flex-col transition-colors"
-              >
-                <div className="relative aspect-[2/3] bg-black/40 overflow-hidden">
-                  {movie.posterPath ? (
-                    <img
-                      src={`${TMDB_IMAGE_URL}${movie.posterPath}`}
-                      alt={movie.title}
-                      loading="lazy"
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex flex-col items-center justify-center text-gray-600 bg-gradient-to-br from-gray-900 to-[#0d0b1a]">
-                      <Film className="w-8 h-8 mb-1 opacity-60" />
-                      <span className="text-[10px]">Sem pôster</span>
+            {movies.map((movie) => {
+              const certStyle = getCertificationStyle(movie.certification);
+              return (
+                <div
+                  key={movie.id}
+                  className="bg-white/[0.03] border border-white/10 hover:border-violet-500/30 rounded-xl overflow-hidden flex flex-col transition-colors"
+                >
+                  <div className="relative aspect-[2/3] bg-black/40 overflow-hidden">
+                    <div
+                      className={`absolute top-2 right-2 z-10 ${certStyle.bg} text-white text-[10px] font-bold px-2 py-1 rounded-md shadow-lg border border-white/10`}
+                      title="Classificação indicativa"
+                    >
+                      {certStyle.text}
                     </div>
-                  )}
-                </div>
+                    {movie.posterPath ? (
+                      <img
+                        src={`${TMDB_IMAGE_URL}${movie.posterPath}`}
+                        alt={movie.title}
+                        loading="lazy"
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="w-full h-full flex flex-col items-center justify-center text-gray-600 bg-gradient-to-br from-gray-900 to-[#0d0b1a]">
+                        <Film className="w-8 h-8 mb-1 opacity-60" />
+                        <span className="text-[10px]">Sem pôster</span>
+                      </div>
+                    )}
+                  </div>
 
-                <div className="p-2.5 sm:p-3 flex-1 flex flex-col justify-between gap-1">
-                  <h3 className="text-xs sm:text-sm font-semibold text-white leading-snug line-clamp-2">
-                    {movie.title}
-                  </h3>
-                  <p className="text-[11px] text-violet-300/75 font-medium">
-                    {movie.year || 'Ano indisponível'}
-                  </p>
+                  <div className="p-2.5 sm:p-3 flex-1 flex flex-col justify-between gap-1">
+                    <h3 className="text-xs sm:text-sm font-semibold text-white leading-snug line-clamp-2">
+                      {movie.title}
+                    </h3>
+                    <p className="text-[11px] text-violet-300/75 font-medium">
+                      {movie.year || 'Ano indisponível'}
+                    </p>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
 

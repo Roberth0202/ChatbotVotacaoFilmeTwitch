@@ -1,48 +1,32 @@
 import React, { useState, useEffect } from 'react';
-import { Sparkles, Swords, MessageSquare, Trophy, X, ChevronLeft, ChevronRight, ZoomIn } from 'lucide-react';
+import { Sparkles, Shuffle, X, ChevronLeft, ChevronRight, ZoomIn } from 'lucide-react';
 
-const CURRENT_UPDATE_VERSION = 'v1.2.0_mata_mata';
+const CURRENT_UPDATE_VERSION = 'v1.3.0_recomendacoes';
 
 const UPDATES_LIST = [
   {
-    id: 'duelo-screen',
-    tag: 'Ao Vivo',
-    title: '1. Nova Tela de Duelo (Versus Screen)',
-    summary: 'Acompanhe as batalhas entre os filmes em tempo real na tela principal!',
-    description: 'Visual incrível para a live! Exibe as capas dos dois filmes concorrentes frente a frente em alta definição, o relógio regressivo do round, a barra de progresso com porcentagem de votos e o placar instantâneo.',
-    image: '/updates/tela_do_duelo.png',
+    id: 'botao-recomendar',
+    tag: 'Aba Votação',
+    title: '1. Novo Botão "Recomendar 5 filmes"',
+    summary: 'Encontre sugestões rápidas direto na barra de filtros da votação!',
+    description: 'Qualquer visitante pode clicar em "Recomendar 5 filmes" ao lado dos filtros de gênero e assistidos (ou abaixo deles no celular) para abrir sugestões instantâneas sem precisar de login e sem alterar a votação da live.',
+    image: encodeURI('/updates/botão recomendar.png'),
     badgeColor: 'bg-violet-500/20 text-violet-300 border-violet-500/30',
-    icon: Sparkles
+    icon: Sparkles,
+    tipTitle: 'Para todos os visitantes:',
+    tipText: 'O sorteio aparece apenas na sua tela e não interfere nos votos do ranking.'
   },
   {
-    id: 'chat-vote',
-    tag: 'Chat da Live',
-    title: '2. Votação Rápida no Chat (!1 ou !2)',
-    summary: 'Todos os espectadores da live podem votar digitando !1 ou !2!',
-    description: 'Com o duelo rodando, você e toda a comunidade da Twitch participam votando diretamente no chat da live: basta digitar !1 para votar no primeiro filme ou !2 para o segundo. O bot contabiliza tudo em tempo real!',
-    image: '/updates/votação_no_chat.png',
+    id: 'modal-recomendacao',
+    tag: 'Recomendações',
+    title: '2. Sorteio TMDB com Faixa Etária',
+    summary: '5 filmes com nota 7+, pelo menos 1.000 avaliações e classificação indicativa!',
+    description: 'Cada clique sorteia 5 filmes diferentes diretamente do TMDB em pt-BR, exibindo pôster, título, ano e classificação indicativa. Use "Sortear de novo" quantas vezes quiser ou feche o modal quando escolher.',
+    image: encodeURI('/updates/recomendação.png'),
     badgeColor: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/30',
-    icon: MessageSquare
-  },
-  {
-    id: 'campeao-screen',
-    tag: 'Resultado',
-    title: '3. Pódio do Campeão e Tabela de Jogos',
-    summary: 'Animação de celebração com troféu e retrospectiva do campeonato.',
-    description: 'Ao final do torneio, o filme vencedor ganha destaque de Campeão com troféu brilhante, nota oficial do TMDB e uma tabela interativa com o histórico dos placares das Semifinais e Grande Final.',
-    image: '/updates/filme_vitorioso.png',
-    badgeColor: 'bg-amber-500/20 text-amber-300 border-amber-500/30',
-    icon: Trophy
-  },
-  {
-    id: 'mata-mata',
-    tag: 'Painel Admin',
-    title: '4. Torneio Mata-Mata das Eliminatórias',
-    summary: 'Streamer e Moderadores podem iniciar o torneio com o Top 4 filmes.',
-    description: 'Os moderadores escolhem o tempo por round (ex: 60 segundos) e iniciam o Mata-Mata. O sistema pega automaticamente os Top 4 filmes mais votados do site e sorteia os confrontos das eliminatórias.',
-    image: '/updates/começar_mata-mata.png',
-    badgeColor: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30',
-    icon: Swords
+    icon: Shuffle,
+    tipTitle: 'Dica:',
+    tipText: 'Curtiu alguma recomendação? Quando a votação estiver aberta, mande !v (Filme) no chat da Twitch!'
   }
 ];
 
@@ -95,7 +79,7 @@ export default function UpdatePopup({ forceOpen = false, onClose = null }) {
                   O que mudou no UzFlix?
                 </h2>
                 <span className="px-2 py-0.5 text-xs font-semibold rounded-md bg-violet-500/20 border border-violet-500/40 text-violet-300">
-                  v1.2.0
+                  v1.3.0
                 </span>
               </div>
               <p className="text-xs text-gray-400">
@@ -168,7 +152,15 @@ export default function UpdatePopup({ forceOpen = false, onClose = null }) {
             <div className="p-3 rounded-xl bg-violet-500/10 border border-violet-500/20 text-xs text-violet-200 flex items-start gap-2">
               <span className="text-base">💡</span>
               <span>
-                <strong>Como participar:</strong> Quando o duelo estiver ativo, comande no chat com <span className="underline font-bold">!1</span> ou <span className="underline font-bold">!2</span> para ajudar seu filme favorito a vencer!
+                {currentUpdate.tipText ? (
+                  <>
+                    <strong>{currentUpdate.tipTitle}</strong> {currentUpdate.tipText}
+                  </>
+                ) : (
+                  <>
+                    <strong>Como participar:</strong> Quando o duelo estiver ativo, comande no chat com <span className="underline font-bold">!1</span> ou <span className="underline font-bold">!2</span> para ajudar seu filme favorito a vencer!
+                  </>
+                )}
               </span>
             </div>
           </div>

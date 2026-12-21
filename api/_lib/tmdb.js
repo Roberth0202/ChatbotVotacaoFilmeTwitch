@@ -32,23 +32,25 @@ function shuffleArray(items) {
   return copy;
 }
 
-async function fetchCertification(movieId) {
+async function fetchCertification(movieId, tokenOverride) {
+  const token = tokenOverride || getTmdbToken();
   try {
-    const certUrl = `${TMDB_BASE_URL}/movie/${movieId}/release_dates`;
-    const certResponse = await fetch(certUrl, { headers: getTmdbHeaders() });
+    const certUrl = appendTmdbAuth(`${TMDB_BASE_URL}/movie/${movieId}/release_dates`, token);
+    const certResponse = await fetch(certUrl, { headers: getTmdbHeaders(token) });
     if (!certResponse.ok) return null;
 
     const certData = await certResponse.json();
 
     const brRelease = certData.results?.find(r => r.iso_3166_1 === 'BR');
     if (brRelease && brRelease.release_dates?.length > 0) {
-      const cert = brRelease.release_dates[0].certification;
-      if (cert) return cert;
+      const validBr = brRelease.release_dates.find(d => d.certification && d.certification.trim());
+      if (validBr) return validBr.certification.trim();
     }
 
     const usRelease = certData.results?.find(r => r.iso_3166_1 === 'US');
     if (usRelease && usRelease.release_dates?.length > 0) {
-      return usRelease.release_dates[0].certification || null;
+      const validUs = usRelease.release_dates.find(d => d.certification && d.certification.trim());
+      if (validUs) return validUs.certification.trim();
     }
 
     return null;
@@ -276,14 +278,21 @@ async function recommendMovies(count = 5) {
       ? withPosters
       : candidateResults.filter(movie => movie.title);
 
-    const selected = shuffleArray(pool).slice(0, count).map(movie => ({
-      id: movie.id,
-      title: movie.title,
-      year: movie.release_date ? movie.release_date.split('-')[0] : null,
-      posterPath: movie.poster_path || null
-    }));
+    const selectedPool = shuffleArray(pool).slice(0, count);
+    const movies = await Promise.all(
+      selectedPool.map(async (movie) => {
+        const certification = await fetchCertification(movie.id, token);
+        return {
+          id: movie.id,
+          title: movie.title,
+          year: movie.release_date ? movie.release_date.split('-')[0] : null,
+          posterPath: movie.poster_path || null,
+          certification
+        };
+      })
+    );
 
-    return { movies: selected };
+    return { movies };
   } catch (error) {
     console.error('[TMDB] Recommend request error:', error.message);
     return { movies: [], error: 'Failed to fetch recommendations from TMDB' };

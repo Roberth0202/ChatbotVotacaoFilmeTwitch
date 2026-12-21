@@ -5,6 +5,7 @@ import GuidedTour from './components/GuidedTour';
 import VersusScreen from './components/VersusScreen';
 import UpdatePopup from './components/UpdatePopup';
 import RecommendModal from './components/RecommendModal';
+import { getCertificationStyle } from './utils/certification';
 
 const API_URL = process.env.REACT_APP_API_URL || '';
 const TMDB_IMAGE_URL = 'https://image.tmdb.org/t/p/w500';
@@ -18,23 +19,6 @@ const TMDB_GENRES = {
   36: 'História', 27: 'Terror', 10402: 'Música', 9648: 'Mistério',
   10749: 'Romance', 878: 'Ficção científica', 10770: 'Cinema TV',
   53: 'Thriller', 10752: 'Guerra', 37: 'Faroeste'
-};
-
-const getCertificationStyle = (cert) => {
-  if (!cert) return { bg: 'bg-gray-600', text: 'N/A' };
-  const c = cert.toUpperCase();
-  if (c === 'L' || c === 'LIVRE') return { bg: 'bg-green-500', text: 'L' };
-  if (c === '10') return { bg: 'bg-blue-500', text: '10' };
-  if (c === '12') return { bg: 'bg-yellow-500', text: '12' };
-  if (c === '14') return { bg: 'bg-orange-500', text: '14' };
-  if (c === '16') return { bg: 'bg-red-500', text: '16' };
-  if (c === '18') return { bg: 'bg-black', text: '18' };
-  if (c === 'G') return { bg: 'bg-green-500', text: 'L' };
-  if (c === 'PG') return { bg: 'bg-blue-500', text: '10' };
-  if (c === 'PG-13') return { bg: 'bg-yellow-500', text: '12' };
-  if (c === 'R') return { bg: 'bg-orange-500', text: '16' };
-  if (c === 'NC-17') return { bg: 'bg-black', text: '18' };
-  return { bg: 'bg-gray-600', text: cert };
 };
 
 // ── CONFIRM MODAL COMPONENT ──
