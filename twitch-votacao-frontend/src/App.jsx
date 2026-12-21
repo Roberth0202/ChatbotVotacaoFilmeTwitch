@@ -594,7 +594,7 @@ export default function TwitchMovieVoting() {
     setRecommendError(null);
 
     try {
-      const res = await fetch(`${API_URL}/api/movies/recommend`);
+      const res = await fetch(`${API_URL}/api/movies/search?mode=recommend`);
       const data = await res.json().catch(() => ({}));
 
       if (!res.ok || !Array.isArray(data.movies) || data.movies.length === 0) {

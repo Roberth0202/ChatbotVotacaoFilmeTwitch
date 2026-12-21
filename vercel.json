@@ -18,6 +18,7 @@
     }
   ],
   "rewrites": [
+    { "source": "/api/movies/recommend", "destination": "/api/movies/search?mode=recommend" },
     { "source": "/api/(.*)", "destination": "/api/$1" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
