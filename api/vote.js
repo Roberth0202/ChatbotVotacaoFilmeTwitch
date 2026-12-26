@@ -3,6 +3,7 @@ const { validateMovie } = require('./_lib/tmdb');
 const { validateTwitchUsername } = require('./_lib/twitchUser');
 const { sanitizeInput } = require('./_lib/sanitize');
 const { applyCors } = require('./_lib/cors');
+const { requireAdmin } = require('./_lib/auth');
 
 function buildMovieDocument(movieTitle, validation) {
   return {
@@ -131,6 +132,7 @@ module.exports = async function handler(req, res) {
   }
 
   if (Array.isArray(req.body?.movies)) {
+    if (!requireAdmin(req, res)) return;
     try {
       const { db } = await connectToDatabase();
       return await handleBatchRecommendations(db, req.body.movies, res);

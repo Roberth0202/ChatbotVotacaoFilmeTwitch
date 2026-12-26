@@ -8,6 +8,7 @@ export default function RecommendModal({
   isOpen,
   movies,
   existingMovieNames = [],
+  isAdmin = false,
   isLoading,
   isAddingToVoting = false,
   error,
@@ -232,24 +233,26 @@ export default function RecommendModal({
           </p>
 
           <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
-            <button
-              type="button"
-              onClick={() => onAddToVoting?.(selectedMoviesToAdd)}
-              disabled={isLoading || isAddingToVoting || selectedMoviesToAdd.length === 0}
-              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-medium bg-violet-600 text-white border border-violet-400/40 hover:bg-violet-500 transition-all shadow-lg shadow-violet-950/50 disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {isAddingToVoting ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  Enviando...
-                </>
-              ) : (
-                <>
-                  <PlusCircle className="w-4 h-4" />
-                  Colocar na votação{selectedMoviesToAdd.length > 0 ? ` (${selectedMoviesToAdd.length})` : ''}
-                </>
-              )}
-            </button>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => onAddToVoting?.(selectedMoviesToAdd)}
+                disabled={isLoading || isAddingToVoting || selectedMoviesToAdd.length === 0}
+                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-medium bg-violet-600 text-white border border-violet-400/40 hover:bg-violet-500 transition-all shadow-lg shadow-violet-950/50 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {isAddingToVoting ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Enviando...
+                  </>
+                ) : (
+                  <>
+                    <PlusCircle className="w-4 h-4" />
+                    Colocar na votação{selectedMoviesToAdd.length > 0 ? ` (${selectedMoviesToAdd.length})` : ''}
+                  </>
+                )}
+              </button>
+            )}
 
             <button
               type="button"

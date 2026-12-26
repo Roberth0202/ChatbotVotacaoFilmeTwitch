@@ -661,18 +661,31 @@ export default function TwitchMovieVoting() {
 
   const handleAddRecommendedToVoting = useCallback(async (selectedMovies) => {
     if (isAddingToVoting || !Array.isArray(selectedMovies) || selectedMovies.length === 0) return;
+
+    const token = localStorage.getItem('adminToken');
+    if (!isAdmin || !token) {
+      setAddToVotingError('Apenas o streamer ou moderadores autenticados podem colocar filmes na votação.');
+      return;
+    }
+
     setIsAddingToVoting(true);
     setAddToVotingError(null);
 
     try {
       const res = await fetch(`${API_URL}/api/vote`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
         body: JSON.stringify({ movies: selectedMovies })
       });
       const data = await res.json().catch(() => ({}));
 
       if (!res.ok) {
+        if (res.status === 401 || res.status === 403) {
+          throw new Error('Sua sessão expirou ou você não tem permissão para colocar filmes na votação.');
+        }
         if (data.code === 'VOTING_CLOSED') {
           throw new Error('A votação está fechada no momento. Abra a votação antes de enviar filmes.');
         }
@@ -701,7 +714,7 @@ export default function TwitchMovieVoting() {
     } finally {
       setIsAddingToVoting(false);
     }
-  }, [isAddingToVoting, fetchRanking]);
+  }, [isAddingToVoting, isAdmin, fetchRanking]);
 
   return (
     <div className="min-h-screen bg-[#0d0b1a] text-white font-sans overflow-x-hidden">
@@ -2080,6 +2093,7 @@ export default function TwitchMovieVoting() {
         isOpen={isRecommendModalOpen}
         movies={recommendedMovies}
         existingMovieNames={existingMovieNames}
+        isAdmin={isAdmin}
         isLoading={isRecommending}
         isAddingToVoting={isAddingToVoting}
         error={recommendError}
