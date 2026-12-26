@@ -9,12 +9,19 @@ module.exports = async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  const { query, mode } = req.query || {};
+  const { query, mode, count, exclude } = req.query || {};
 
   if (mode === 'recommend') {
     res.setHeader('Cache-Control', 'no-store, max-age=0');
     try {
-      const data = await recommendMovies(5);
+      const requestedCount = Math.max(1, Math.min(Number(count) || 5, 5));
+      const excludeIds = new Set(
+        String(exclude || '')
+          .split(',')
+          .map((id) => Number(id.trim()))
+          .filter((id) => Number.isFinite(id) && id > 0)
+      );
+      const data = await recommendMovies(requestedCount, excludeIds);
       if (data.error) {
         return res.status(500).json({ error: data.error });
       }

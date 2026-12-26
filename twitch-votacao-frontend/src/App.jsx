@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { Film, TrendingUp, Star, Clock, Search, Loader2, LayoutGrid, LayoutList, Sparkles } from 'lucide-react';
 import { useTwitchChat } from './hooks/useTwitchChat';
 import GuidedTour from './components/GuidedTour';
@@ -133,7 +133,11 @@ export default function TwitchMovieVoting() {
   const [recommendedMovies, setRecommendedMovies] = useState([]);
   const [isRecommending, setIsRecommending] = useState(false);
   const [recommendError, setRecommendError] = useState(null);
+  const [isAddingToVoting, setIsAddingToVoting] = useState(false);
+  const [addToVotingError, setAddToVotingError] = useState(null);
+  const [recommendSuccess, setRecommendSuccess] = useState(null);
   const [isRecommendModalOpen, setIsRecommendModalOpen] = useState(false);
+  const seenRecommendIdsRef = useRef(new Set());
 
   // Bracket / Mata-Mata state
   const [bracketMode, setBracketMode] = useState('general');
@@ -572,10 +576,17 @@ export default function TwitchMovieVoting() {
     }
   }, [fetchRanking, showModal]);
 
+  const existingMovieNames = useMemo(
+    () => ranking.map((m) => m.name),
+    [ranking]
+  );
+
   const handleRecommendMovies = useCallback(async () => {
     if (isRecommending) return;
     setIsRecommending(true);
     setRecommendError(null);
+    setAddToVotingError(null);
+    setRecommendSuccess(null);
 
     try {
       const res = await fetch(`${API_URL}/api/movies/search?mode=recommend`);
@@ -585,6 +596,7 @@ export default function TwitchMovieVoting() {
         throw new Error(data.error || 'Não foi possível sortear filmes agora.');
       }
 
+      seenRecommendIdsRef.current = new Set(data.movies.map((m) => m.id));
       setRecommendedMovies(data.movies);
       setIsRecommendModalOpen(true);
     } catch (error) {
@@ -594,6 +606,102 @@ export default function TwitchMovieVoting() {
       setIsRecommending(false);
     }
   }, [isRecommending]);
+
+  const handleRerollMovies = useCallback(async (keptMovies = []) => {
+    if (isRecommending) return;
+    setIsRecommending(true);
+    setRecommendError(null);
+    setAddToVotingError(null);
+
+    const neededCount = keptMovies.length > 0
+      ? Math.max(1, recommendedMovies.length - keptMovies.length)
+      : 5;
+    const currentIds = recommendedMovies.map((m) => m.id);
+    const excludeIds = Array.from(
+      new Set([...seenRecommendIdsRef.current, ...currentIds])
+    ).slice(-60);
+
+    try {
+      const params = new URLSearchParams({
+        mode: 'recommend',
+        count: String(neededCount)
+      });
+      if (excludeIds.length > 0) {
+        params.set('exclude', excludeIds.join(','));
+      }
+
+      const res = await fetch(`${API_URL}/api/movies/search?${params.toString()}`);
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok || !Array.isArray(data.movies) || data.movies.length === 0) {
+        throw new Error(data.error || 'Não foi possível sortear filmes agora.');
+      }
+
+      data.movies.forEach((m) => seenRecommendIdsRef.current.add(m.id));
+
+      if (keptMovies.length > 0) {
+        const keptIds = new Set(keptMovies.map((m) => m.id));
+        let replacementIdx = 0;
+        const merged = recommendedMovies.map((movie) => {
+          if (keptIds.has(movie.id)) return movie;
+          const next = data.movies[replacementIdx++];
+          return next || movie;
+        });
+        setRecommendedMovies(merged);
+      } else {
+        setRecommendedMovies(data.movies);
+      }
+    } catch (error) {
+      console.error('Erro ao sortear filmes novamente:', error);
+      setRecommendError('Não foi possível sortear novos filmes no momento. Tente novamente em instantes.');
+    } finally {
+      setIsRecommending(false);
+    }
+  }, [isRecommending, recommendedMovies]);
+
+  const handleAddRecommendedToVoting = useCallback(async (selectedMovies) => {
+    if (isAddingToVoting || !Array.isArray(selectedMovies) || selectedMovies.length === 0) return;
+    setIsAddingToVoting(true);
+    setAddToVotingError(null);
+
+    try {
+      const res = await fetch(`${API_URL}/api/vote`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ movies: selectedMovies })
+      });
+      const data = await res.json().catch(() => ({}));
+
+      if (!res.ok) {
+        if (data.code === 'VOTING_CLOSED') {
+          throw new Error('A votação está fechada no momento. Abra a votação antes de enviar filmes.');
+        }
+        if (data.code === 'BRACKET_ACTIVE') {
+          throw new Error('Há um Mata-Mata em andamento. Encerre o duelo antes de adicionar filmes.');
+        }
+        throw new Error(data.error || 'Não foi possível colocar os filmes na votação.');
+      }
+
+      const addedCount = Array.isArray(data.added) ? data.added.length : 0;
+      const skippedCount = Array.isArray(data.skipped) ? data.skipped.length : 0;
+
+      await fetchRanking();
+      setIsRecommendModalOpen(false);
+
+      if (addedCount > 0 && skippedCount > 0) {
+        setRecommendSuccess(`${addedCount} filme${addedCount > 1 ? 's adicionados' : ' adicionado'} à votação (${skippedCount} já ${skippedCount > 1 ? 'estavam' : 'estava'} na enquete).`);
+      } else if (addedCount > 0) {
+        setRecommendSuccess(`${addedCount} filme${addedCount > 1 ? 's adicionados' : ' adicionado'} à votação!`);
+      } else {
+        setRecommendSuccess('Todos os filmes selecionados já estavam na votação.');
+      }
+    } catch (error) {
+      console.error('Erro ao enviar filmes recomendados para votação:', error);
+      setAddToVotingError(error.message || 'Erro de conexão ao enviar os filmes para a votação.');
+    } finally {
+      setIsAddingToVoting(false);
+    }
+  }, [isAddingToVoting, fetchRanking]);
 
   return (
     <div className="min-h-screen bg-[#0d0b1a] text-white font-sans overflow-x-hidden">
@@ -903,6 +1011,20 @@ export default function TwitchMovieVoting() {
               onClick={() => setRecommendError(null)}
               className="text-red-300/70 hover:text-red-200 transition-colors shrink-0"
               aria-label="Fechar aviso de erro"
+            >
+              ✕
+            </button>
+          </div>
+        )}
+
+        {recommendSuccess && !isRecommendModalOpen && (
+          <div className="mb-4 flex items-center justify-between gap-3 rounded-lg bg-violet-500/15 border border-violet-500/30 px-3.5 py-2.5 text-xs text-violet-200">
+            <span>{recommendSuccess}</span>
+            <button
+              type="button"
+              onClick={() => setRecommendSuccess(null)}
+              className="text-violet-300/70 hover:text-violet-100 transition-colors shrink-0"
+              aria-label="Fechar aviso"
             >
               ✕
             </button>
@@ -1957,12 +2079,17 @@ export default function TwitchMovieVoting() {
       <RecommendModal
         isOpen={isRecommendModalOpen}
         movies={recommendedMovies}
+        existingMovieNames={existingMovieNames}
         isLoading={isRecommending}
+        isAddingToVoting={isAddingToVoting}
         error={recommendError}
-        onReroll={handleRecommendMovies}
+        addError={addToVotingError}
+        onReroll={handleRerollMovies}
+        onAddToVoting={handleAddRecommendedToVoting}
         onClose={() => {
           setIsRecommendModalOpen(false);
           setRecommendError(null);
+          setAddToVotingError(null);
         }}
       />
       {/* ── Guided Tour ── */}

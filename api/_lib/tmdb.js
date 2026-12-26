@@ -60,10 +60,11 @@ async function fetchCertification(movieId, tokenOverride) {
   }
 }
 
-async function fetchRuntime(movieId) {
+async function fetchRuntime(movieId, tokenOverride) {
+  const token = tokenOverride || getTmdbToken();
   try {
-    const detailUrl = `${TMDB_BASE_URL}/movie/${movieId}?language=pt-BR`;
-    const response = await fetch(detailUrl, { headers: getTmdbHeaders() });
+    const detailUrl = appendTmdbAuth(`${TMDB_BASE_URL}/movie/${movieId}?language=pt-BR`, token);
+    const response = await fetch(detailUrl, { headers: getTmdbHeaders(token) });
     if (!response.ok) return null;
     const data = await response.json();
     return data.runtime || null;
@@ -74,9 +75,9 @@ async function fetchRuntime(movieId) {
 }
 
 async function validateMovie(movieName) {
-  const TMDB_TOKEN = process.env.TMDB_API_KEY;
+  const TMDB_TOKEN = getTmdbToken();
   if (!TMDB_TOKEN) {
-    return { valid: false, error: 'TMDB_API_KEY not configured' };
+    return { valid: false, error: 'TMDB_TOKEN not configured' };
   }
 
   const normalizedQuery = movieName.trim().toLowerCase();
@@ -100,8 +101,11 @@ async function validateMovie(movieName) {
       yearParam = `&primary_release_year=${yearMatch[2]}`;
     }
 
-    const searchUrl = `${TMDB_BASE_URL}/search/movie?query=${encodeURIComponent(cleanName)}&language=pt-BR${yearParam}`;
-    const response = await fetch(searchUrl, { headers: getTmdbHeaders() });
+    const searchUrl = appendTmdbAuth(
+      `${TMDB_BASE_URL}/search/movie?query=${encodeURIComponent(cleanName)}&language=pt-BR${yearParam}`,
+      TMDB_TOKEN
+    );
+    const response = await fetch(searchUrl, { headers: getTmdbHeaders(TMDB_TOKEN) });
 
     if (!response.ok) {
       return { valid: false };
@@ -178,9 +182,9 @@ async function validateMovie(movieName) {
 }
 
 async function searchMovies(query) {
-  const TMDB_TOKEN = process.env.TMDB_API_KEY;
+  const TMDB_TOKEN = getTmdbToken();
   if (!TMDB_TOKEN) {
-    return { results: [], error: 'TMDB_API_KEY not configured' };
+    return { results: [], error: 'TMDB_TOKEN not configured' };
   }
 
   const normalizedQuery = query.trim().toLowerCase();
@@ -196,8 +200,11 @@ async function searchMovies(query) {
       yearParam = `&primary_release_year=${yearMatch[2]}`;
     }
 
-    const searchUrl = `${TMDB_BASE_URL}/search/movie?query=${encodeURIComponent(cleanName)}&language=pt-BR&page=1${yearParam}`;
-    const response = await fetch(searchUrl, { headers: getTmdbHeaders() });
+    const searchUrl = appendTmdbAuth(
+      `${TMDB_BASE_URL}/search/movie?query=${encodeURIComponent(cleanName)}&language=pt-BR&page=1${yearParam}`,
+      TMDB_TOKEN
+    );
+    const response = await fetch(searchUrl, { headers: getTmdbHeaders(TMDB_TOKEN) });
 
     if (!response.ok) {
       return { results: [] };
@@ -233,17 +240,20 @@ async function searchMovies(query) {
   }
 }
 
-async function recommendMovies(count = 5) {
-  const token = process.env.TMDB_TOKEN || process.env.TMDB_API_KEY;
+async function recommendMovies(count = 5, excludeIds = new Set()) {
+  const token = getTmdbToken();
   if (!token) {
     return { movies: [], error: 'TMDB_TOKEN not configured' };
   }
+
+  const safeCount = Math.max(1, Math.min(Number(count) || 5, 5));
 
   const baseParams = new URLSearchParams({
     language: 'pt-BR',
     include_adult: 'false',
     include_video: 'false',
     sort_by: 'popularity.desc',
+    'primary_release_date.gte': '1990-01-01',
     'vote_average.gte': '7',
     'vote_count.gte': '1000'
   });
@@ -261,24 +271,40 @@ async function recommendMovies(count = 5) {
       return response.json();
     };
 
+    const filterCandidates = (results) => {
+      const nonExcluded = (results || []).filter(
+        (movie) => movie.title && !excludeIds.has(movie.id)
+      );
+      const withPosters = nonExcluded.filter((movie) => movie.poster_path);
+      return withPosters.length >= safeCount ? withPosters : nonExcluded;
+    };
+
     const firstPageData = await fetchPage(1);
-    const totalPages = Math.min(firstPageData.total_pages || 1, 500);
+    const totalPages = Math.max(1, Math.min(firstPageData.total_pages || 1, 500));
     const randomPage = Math.floor(Math.random() * totalPages) + 1;
 
-    let candidateResults = firstPageData.results || [];
+    let pool = filterCandidates(firstPageData.results);
     if (randomPage > 1) {
       const randomPageData = await fetchPage(randomPage);
-      if (Array.isArray(randomPageData.results) && randomPageData.results.length >= count) {
-        candidateResults = randomPageData.results;
+      const randomPool = filterCandidates(randomPageData.results);
+      if (randomPool.length >= safeCount || pool.length < safeCount) {
+        pool = randomPool;
       }
     }
 
-    const withPosters = candidateResults.filter(movie => movie.title && movie.poster_path);
-    const pool = withPosters.length >= count
-      ? withPosters
-      : candidateResults.filter(movie => movie.title);
+    if (pool.length < safeCount && totalPages > 1) {
+      const fallbackPage = randomPage === 1 ? 2 : 1;
+      const fallbackData = await fetchPage(fallbackPage);
+      const seenPoolIds = new Set(pool.map((m) => m.id));
+      for (const candidate of filterCandidates(fallbackData.results)) {
+        if (!seenPoolIds.has(candidate.id)) {
+          pool.push(candidate);
+          seenPoolIds.add(candidate.id);
+        }
+      }
+    }
 
-    const selectedPool = shuffleArray(pool).slice(0, count);
+    const selectedPool = shuffleArray(pool).slice(0, safeCount);
     const movies = await Promise.all(
       selectedPool.map(async (movie) => {
         const certification = await fetchCertification(movie.id, token);

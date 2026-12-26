@@ -1,5 +1,5 @@
-import React, { useEffect } from 'react';
-import { Film, Loader2, Shuffle, Sparkles, X } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Check, Film, Loader2, PlusCircle, Shuffle, Sparkles, X } from 'lucide-react';
 import { getCertificationStyle } from '../utils/certification';
 
 const TMDB_IMAGE_URL = 'https://image.tmdb.org/t/p/w500';
@@ -7,11 +7,33 @@ const TMDB_IMAGE_URL = 'https://image.tmdb.org/t/p/w500';
 export default function RecommendModal({
   isOpen,
   movies,
+  existingMovieNames = [],
   isLoading,
+  isAddingToVoting = false,
   error,
+  addError = null,
   onReroll,
+  onAddToVoting,
   onClose
 }) {
+  const existingSet = useMemo(
+    () => new Set(existingMovieNames.map((name) => (name || '').trim().toLowerCase()).filter(Boolean)),
+    [existingMovieNames]
+  );
+
+  const [selectedIds, setSelectedIds] = useState([]);
+  const existingSetRef = useRef(existingSet);
+  existingSetRef.current = existingSet;
+
+  useEffect(() => {
+    if (!isOpen) return;
+    setSelectedIds(
+      movies
+        .filter((movie) => !existingSetRef.current.has((movie.title || '').trim().toLowerCase()))
+        .map((movie) => movie.id)
+    );
+  }, [movies, isOpen]);
+
   useEffect(() => {
     if (!isOpen) return;
 
@@ -26,6 +48,29 @@ export default function RecommendModal({
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
+
+  const toggleMovieSelection = (movieId) => {
+    setSelectedIds((prev) =>
+      prev.includes(movieId)
+        ? prev.filter((id) => id !== movieId)
+        : [...prev, movieId]
+    );
+  };
+
+  const selectedMoviesToAdd = movies.filter(
+    (movie) =>
+      selectedIds.includes(movie.id) &&
+      !existingSet.has((movie.title || '').trim().toLowerCase())
+  );
+
+  const uncheckedCount = movies.length - selectedMoviesToAdd.length;
+  const isPartialReroll = uncheckedCount > 0 && uncheckedCount < movies.length;
+
+  const handleRerollClick = () => {
+    onReroll?.(isPartialReroll ? selectedMoviesToAdd : []);
+  };
+
+  const displayError = addError || error;
 
   return (
     <div
@@ -52,7 +97,7 @@ export default function RecommendModal({
                 5 filmes recomendados
               </h2>
               <p className="text-xs text-gray-400 truncate">
-                Sorteados do TMDB com nota 7+ e pelo menos 1.000 avaliações
+                Sorteados do TMDB a partir de 1990, com nota 7+ e pelo menos 1.000 avaliações
               </p>
             </div>
           </div>
@@ -70,27 +115,78 @@ export default function RecommendModal({
 
         {/* Content */}
         <div className="p-4 sm:p-6 overflow-y-auto flex-1">
-          {error && (
+          {displayError && (
             <div className="mb-4 rounded-xl bg-red-500/10 border border-red-500/30 px-4 py-3 text-xs sm:text-sm text-red-300">
-              {error}
+              {displayError}
             </div>
           )}
 
-          <div className={`grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 transition-opacity duration-200 ${isLoading ? 'opacity-50' : 'opacity-100'}`}>
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
             {movies.map((movie) => {
               const certStyle = getCertificationStyle(movie.certification);
+              const alreadyInPoll = existingSet.has((movie.title || '').trim().toLowerCase());
+              const isSelected = !alreadyInPoll && selectedIds.includes(movie.id);
+              const isReplacing = isLoading && (!isPartialReroll || !isSelected);
+
               return (
                 <div
                   key={movie.id}
-                  className="bg-white/[0.03] border border-white/10 hover:border-violet-500/30 rounded-xl overflow-hidden flex flex-col transition-colors"
+                  className={`bg-white/[0.03] border rounded-xl overflow-hidden flex flex-col transition-all ${
+                    isReplacing
+                      ? 'opacity-45 border-white/10'
+                      : alreadyInPoll
+                      ? 'border-emerald-500/30 opacity-75'
+                      : isSelected
+                      ? 'border-violet-500/60 ring-1 ring-violet-500/30'
+                      : 'border-white/10 opacity-65 hover:border-white/25'
+                  }`}
                 >
                   <div className="relative aspect-[2/3] bg-black/40 overflow-hidden">
+                    <button
+                      type="button"
+                      disabled={alreadyInPoll || isAddingToVoting}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleMovieSelection(movie.id);
+                      }}
+                      aria-label={
+                        alreadyInPoll
+                          ? `${movie.title} já está na votação`
+                          : isSelected
+                          ? `Desmarcar ${movie.title}`
+                          : `Selecionar ${movie.title}`
+                      }
+                      title={
+                        alreadyInPoll
+                          ? 'Já está na votação'
+                          : isSelected
+                          ? 'Remover da seleção'
+                          : 'Selecionar para votação'
+                      }
+                      className={`absolute top-2 left-2 z-10 w-6 h-6 rounded-md flex items-center justify-center border transition-all ${
+                        alreadyInPoll
+                          ? 'bg-emerald-500/80 border-emerald-400 text-white cursor-not-allowed'
+                          : isSelected
+                          ? 'bg-violet-600 border-violet-400 text-white shadow-lg shadow-violet-950/50 cursor-pointer'
+                          : 'bg-black/60 border-white/30 text-transparent hover:border-violet-400 cursor-pointer'
+                      }`}
+                    >
+                      <Check className="w-3.5 h-3.5 stroke-[3]" />
+                    </button>
+
                     <div
                       className={`absolute top-2 right-2 z-10 ${certStyle.bg} text-white text-[10px] font-bold px-2 py-1 rounded-md shadow-lg border border-white/10`}
                       title="Classificação indicativa"
                     >
                       {certStyle.text}
                     </div>
+
+                    {alreadyInPoll && (
+                      <div className="absolute bottom-2 left-2 right-2 z-10 bg-emerald-500/90 text-white text-[10px] font-semibold text-center px-2 py-1 rounded-md shadow-lg">
+                        Já na votação
+                      </div>
+                    )}
+
                     {movie.posterPath ? (
                       <img
                         src={`${TMDB_IMAGE_URL}${movie.posterPath}`}
@@ -121,7 +217,7 @@ export default function RecommendModal({
         </div>
 
         {/* Footer */}
-        <div className="px-4 sm:px-6 py-4 bg-black/30 border-t border-white/10 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="px-4 sm:px-6 py-4 bg-black/30 border-t border-white/10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
           <p className="text-[11px] text-gray-500 leading-relaxed">
             Este produto utiliza a API do{' '}
             <a
@@ -135,11 +231,30 @@ export default function RecommendModal({
             , mas não é endossado ou certificado pelo TMDB.
           </p>
 
-          <div className="flex items-center gap-2.5 sm:shrink-0">
+          <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
             <button
               type="button"
-              onClick={onReroll}
-              disabled={isLoading}
+              onClick={() => onAddToVoting?.(selectedMoviesToAdd)}
+              disabled={isLoading || isAddingToVoting || selectedMoviesToAdd.length === 0}
+              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-medium bg-violet-600 text-white border border-violet-400/40 hover:bg-violet-500 transition-all shadow-lg shadow-violet-950/50 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {isAddingToVoting ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  Enviando...
+                </>
+              ) : (
+                <>
+                  <PlusCircle className="w-4 h-4" />
+                  Colocar na votação{selectedMoviesToAdd.length > 0 ? ` (${selectedMoviesToAdd.length})` : ''}
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={handleRerollClick}
+              disabled={isLoading || isAddingToVoting}
               className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-medium bg-violet-500/20 text-violet-200 border border-violet-500/40 hover:bg-violet-500/30 hover:border-violet-400/60 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isLoading ? (
@@ -150,7 +265,7 @@ export default function RecommendModal({
               ) : (
                 <>
                   <Shuffle className="w-4 h-4" />
-                  Sortear de novo
+                  Sortear de novo{isPartialReroll ? ` (${uncheckedCount})` : ''}
                 </>
               )}
             </button>
@@ -158,7 +273,8 @@ export default function RecommendModal({
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs sm:text-sm font-medium text-gray-300 bg-white/5 border border-white/10 hover:bg-white/10 hover:text-white transition-all"
+              disabled={isAddingToVoting}
+              className="flex-1 sm:flex-initial px-4 py-2 rounded-xl text-xs sm:text-sm font-medium text-gray-300 bg-white/5 border border-white/10 hover:bg-white/10 hover:text-white transition-all disabled:opacity-50"
             >
               Fechar
             </button>
